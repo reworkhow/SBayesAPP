@@ -162,26 +162,28 @@ Argument notes:
 - `starting_value_dir` and `gscale_value_dir` are required by the CLI even for a fresh run; use placeholders such as `XXX` when they are not needed.
 - `n_con` is only meaningful for `group_dirichlet`, where the first `n_con` annotation columns after `SNP` are treated as continuous.
 
-## Two-Trait Annotated BayesR
+## Two-Trait Marker-Probit-Tree Models
 
-Set
+| CLI option | Model | Effect states |
+| --- | --- | --- |
+| `--annotation_prior_model marker_probit_tree` | Annotated BayesC | Each trait is inactive or active, giving 4 joint states. |
+| `--annotation_prior_model marker_probit_tree_bayesr` | Annotated BayesR | Each trait has four classes (zero, small, medium, and large), giving 16 joint states. |
 
-```text
---annotation_prior_model marker_probit_tree_bayesr
-```
+Both models use all annotation columns as prior features, always estimate pi, and start a fresh run.
 
-to use the seven-step annotated two-trait BayesR model. This mode keeps one
-latent two-trait marker-effect covariance matrix and assigns each trait a class
-in `1:4`, with variance multipliers `(0, 0.01, 0.1, 1.0)`. The first three
-probit steps model the `00/10/01/11` activity pattern; four additional steps
-model the small/medium/large class within each active trait.
+### Two-Trait Annotated BayesR
 
-As with `marker_probit_tree`, all annotation columns are prior features,
-`estimate_pi` is forced on, and continuation is currently disabled. With
-`--output_mcmc_delta true`, `mcmc_Delta1.txt` and `mcmc_Delta2.txt` contain
-BayesR class labels `1:4` rather than binary indicators. The run also writes
-`annotation_bayesr_joint_prior.txt`, containing posterior summaries of the 16
-genome-average annotation-induced joint prior probabilities.
+BayesR keeps one latent two-trait marker-effect covariance matrix and assigns
+each trait a class in `1:4`, with variance multipliers `(0, 0.01, 0.1, 1.0)`.
+The first three probit steps model the `00/10/01/11` activity pattern.
+Four additional steps model the small, medium, and large effect classes
+within each active trait.
+
+With `--output_mcmc_delta true`, `mcmc_Delta1.txt` and `mcmc_Delta2.txt`
+contain BayesR class labels `1:4`. The run also writes
+`annotation_bayesr_predicted_joint_state_probabilities.txt`, containing
+posterior summaries of the 16 genome-average annotation-induced joint prior
+probabilities.
 
 ## Optional Gene-Level Genetic Covariance
 
