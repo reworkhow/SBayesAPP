@@ -9,9 +9,9 @@ using Random
         )
     end
 
-    # Out-of-order global SNPs, overlapping annotations, empty row and column.
+    # Out-of-order global SNPs, overlapping annotations, empty row and an interaction.
     blocks = [
-        block(1, [3, 1], [1.0 1.0 0.0; 0.0 0.0 0.0]),
+        block(1, [3, 1], [1.0 1.0 1.0; 0.0 0.0 0.0]),
         block(2, [2, 4], [1.0 0.0 0.0; 0.0 1.0 0.0]),
     ]
     dense = SBayesAPP.build_global_annotation_design(blocks)

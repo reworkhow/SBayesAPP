@@ -35,23 +35,47 @@ function Base.getindex(a::HybridAnnotationDesign, row::Int, col::Int)
     return a.columns.dense[row, j]
 end
 
-# Classify across all blocks, including blocks where a weighted feature
-# happens to be binary. At <= 25% density, even 64-bit (index, value) pairs
-# use at most half the element storage of a dense Float64 column.
+# Count nonzeros and collect global extrema in the same pass as storage
+# classification. A column can be constant or binary in just one LD block.
+function scan_annotation_block!(stats, values, offset)
+    for j in axes(values, 2)
+        lo, hi = stats.lo[j], stats.hi[j]
+        binary, count = stats.binary[j], stats.counts[j]
+        for i in axes(values, 1)
+            x = Float64(values[i, j])
+            isfinite(x) || error("Annotations must contain only finite values (column $j).")
+            if x < lo
+                lo, stats.imin[j] = x, offset + i
+            end
+            if x > hi
+                hi, stats.imax[j] = x, offset + i
+            end
+            binary &= iszero(x) || isone(x)
+            count += !iszero(x)
+        end
+        stats.lo[j], stats.hi[j] = lo, hi
+        stats.binary[j], stats.counts[j] = binary, count
+    end
+end
+
 function annotation_groups(blocks, n, p)
-    binary = trues(p)
-    counts = zeros(Int, p)
+    stats = (binary=trues(p), counts=zeros(Int, p), lo=fill(Inf, p), hi=fill(-Inf, p),
+             imin=zeros(Int, p), imax=zeros(Int, p))
+    ends = Int[]
+    offset = 0
     for block in blocks
         values = block.anno_matrix
         size(values) == (length(block.snp_indices), p) ||
             throw(DimensionMismatch("Inconsistent marker annotation block"))
-        for j in 1:p
-            column = view(values, :, j)
-            binary[j] && (binary[j] = all(x -> iszero(x) || isone(x), column))
-            counts[j] += count(!iszero, column)
-        end
+        scan_annotation_block!(stats, values, offset)
+        offset += size(values, 1)
+        push!(ends, offset)
     end
-    weighted_sparse = .!binary .& (counts .<= n ÷ 4)
+    validate_annotation_rank(blocks, ends, stats)
+    # At <= 25% density, even 64-bit (index, value) pairs use at most
+    # half the element storage of a dense Float64 column.
+    binary = stats.binary
+    weighted_sparse = .!binary .& (stats.counts .<= n ÷ 4)
     return findall(binary), findall(weighted_sparse), findall(.!binary .& .!weighted_sparse)
 end
 

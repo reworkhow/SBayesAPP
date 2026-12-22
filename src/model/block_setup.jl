@@ -110,6 +110,7 @@ function prepare_block_state!(blocks, nCon, annotationType)
 end
 
 function prepare_marker_probit_tree_block_state!(blocks)
+    design = build_marker_annotation_design(blocks)
     for block in blocks
         block.xpx, block.x_arrays = build_block_designs(block, 0)
         block.annotation_mask = build_all_marker_mask(block)
@@ -117,7 +118,6 @@ function prepare_marker_probit_tree_block_state!(blocks)
     end
     assign_annotation_effect_indices!(blocks, 1)
 
-    design = build_marker_annotation_design(blocks)
     design isa Matrix && return design
     for block in blocks
         # The marker sampler uses a single effect category. Its block state

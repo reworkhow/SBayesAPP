@@ -6,6 +6,7 @@ using DelimitedFiles
 using JLD2
 
 include("marker_probit_tree_bayesr.jl")
+include("annotation_validation.jl")
 include("binary_annotations.jl")
 include("hybrid_annotations.jl")
 include("shuffle_options.jl")
@@ -72,31 +73,8 @@ end
 end 
 
 @testset "Non-MPI smoke run marker_probit_tree" begin
-    root = SBayesAPP.repo_root()
-    data_dir = string(joinpath(root, "example", "SBayesAPP_input_first10blks"), "/")
-    st_dir = string(joinpath(root, "example", "ST_res"), "/")
     mktempdir() do tmpdir
-        analysis_dir = joinpath(tmpdir, "marker_probit_tree_output")
-        config = SBayesAPP.NonMPIConfig(
-            data_dir,
-            string(analysis_dir, "/"),
-            2,
-            42,
-            "annotation_df.txt",
-            "anno_matrix_dict",
-            "XXX",
-            "XXX",
-            st_dir,
-            1,
-            300000,
-            300000,
-            false,
-            burnin=0,
-            annotation_prior_model=:marker_probit_tree,
-            report_pleiotropic_qtl_effect_matrix=false,
-            output_mcmc_delta=false,
-        )
-
+        config, analysis_dir = fine_mapping_example_config(tmpdir, :marker_probit_tree)
         SBayesAPP.run_nonmpi(config)
 
         @test isfile(joinpath(analysis_dir, "annotationName.txt"))
@@ -117,31 +95,8 @@ end
 end
 
 @testset "Non-MPI smoke run marker_probit_tree_bayesr" begin
-    root = SBayesAPP.repo_root()
-    data_dir = string(joinpath(root, "example", "SBayesAPP_input_first10blks"), "/")
-    st_dir = string(joinpath(root, "example", "ST_res"), "/")
     mktempdir() do tmpdir
-        analysis_dir = joinpath(tmpdir, "marker_probit_tree_bayesr_output")
-        config = SBayesAPP.NonMPIConfig(
-            data_dir,
-            string(analysis_dir, "/"),
-            2,
-            42,
-            "annotation_df.txt",
-            "anno_matrix_dict",
-            "XXX",
-            "XXX",
-            st_dir,
-            1,
-            300000,
-            300000,
-            false,
-            burnin=0,
-            annotation_prior_model=:marker_probit_tree_bayesr,
-            report_pleiotropic_qtl_effect_matrix=false,
-            output_mcmc_delta=true,
-        )
-
+        config, analysis_dir = fine_mapping_example_config(tmpdir, :marker_probit_tree_bayesr)
         SBayesAPP.run_nonmpi(config)
 
         @test isfile(joinpath(analysis_dir, "annotation_probit_coefficients.txt"))

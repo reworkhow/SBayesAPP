@@ -460,12 +460,6 @@ function run_nonmpi_sampler!(context)
     )
     (; A_vec, Ainv_vec, Pi, Rprior, df_R, scale_R, df_G, scale_G_vec, estimate_Gscale) = parameter_state
 
-    mkpath(analysis_path)
-
-    
-    write_nonmpi_run_config(analysis_path, context)
-    writedlm(analysis_path * "annotationName.txt", annotation_metadata.annotationName)
-
     marker_probit_tree_state = nothing
     if annotation_prior_model == :group_dirichlet
         prepare_block_state!(blocks, effect_nCon, annotation_metadata.annotationType)
@@ -478,6 +472,11 @@ function run_nonmpi_sampler!(context)
             shuffle_annotations=settings.shuffle_annotations,
         )
     end
+
+    mkpath(analysis_path)
+    write_nonmpi_run_config(analysis_path, context)
+    writedlm(analysis_path * "annotationName.txt", annotation_metadata.annotationName)
+
     gene_covariance_state = if isnothing(gene_snp_ids)
         nothing
     else

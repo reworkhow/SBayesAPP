@@ -1,6 +1,6 @@
 name = "SBayesAPP"
 uuid = "50e8fd8c-465a-4dd8-9ae8-91fc65eaf5e2"
-version = "0.1.1"
+version = "0.1.2"
 
 [deps]
 CSV = "336ed68f-0bac-5ca0-87d4-7b16caf5d00b"

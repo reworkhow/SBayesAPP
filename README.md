@@ -172,6 +172,27 @@ Argument notes:
 
 Both models use all annotation columns as prior features, always estimate pi, and start a fresh run.
 
+### Fine-mapping annotation validation
+
+Starting with v0.1.2, annotated BayesC and BayesR check the annotation
+dictionary once across all SNPs in the LD blocks included in the run.
+A column can be constant in individual blocks or in the active SNPs for
+a particular regression. It must vary across the full set of included SNPs.
+
+- Supply finite numeric values. Omit the intercept because both models add it.
+- Remove constant columns, including all-zero and all-one indicators.
+- The columns together with the intercept must have full numerical rank.
+  This allows correlated features and rejects duplicates and linear dependencies.
+- If each SNP belongs to exactly one category, leave out one indicator as
+  the reference. For overlapping annotations, an indicator such as `Rest`
+  can stay if the combined design has full rank.
+
+The bundled `category1` and `category2` indicators sum to one. Use [one
+indicator for fine mapping](deprecated/readme_models.md#model-2-marker_probit_tree)
+and keep the original pair for `group_dirichlet`, whose input rules are
+unchanged. Keep the label file and JLD2 dictionary in sync. Invalid designs
+raise an error before the sampler writes run files.
+
 ### Annotation storage and Gibbs order
 
 Both fine-mapping models choose the in-memory representation of each annotation
@@ -179,7 +200,7 @@ across all LD blocks. The input file and JLD2 formats are unchanged.
 
 | Values in a column | Storage |
 |---|---|
-| Only 0 and 1, including an all-zero column | SNP indices per annotation and annotation indices per SNP, with implicit unit weights |
+| Both 0 and 1, with no other values | SNP indices per annotation and annotation indices per SNP, with implicit unit weights |
 | Other numeric values with at most 25% nonzero entries | Compressed sparse columns with SNP indices and signed Float64 weights |
 | Other numeric values with more than 25% nonzero entries | Dense Float64 columns |
 

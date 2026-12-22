@@ -82,7 +82,25 @@ julia --project=. --threads 3 scripts/run_nonmpi.jl \
 
 ## Model 2: `marker_probit_tree`
 
-Use the same entrypoint, but switch the annotation prior model and write into a different output directory:
+The two example indicators sum to one. Since v0.1.2, both fine-mapping
+models check rank with an intercept. Use `category2` as the reference by
+saving a separate one-column annotation table and dictionary. Run this
+once from the repository root with the example Git LFS files available.
+
+```bash
+julia --project=. -e '
+using CSV, DataFrames, JLD2
+dir = "example/SBayesAPP_input_first10blks"
+table = CSV.read(joinpath(dir, "annotation_df.txt"), DataFrame)
+CSV.write(joinpath(dir, "fine_mapping.txt"), table[:, [:SNP, :category1]], delim=Char(9))
+blocks = JLD2.load(joinpath(dir, "anno_matrix_dict.jld2"), "my_anno_matrix_dict")
+jldopen(joinpath(dir, "fine_mapping.jld2"), "w") do file
+    file["my_anno_matrix_dict"] = Dict(b => A[:, 1:1] for (b, A) in blocks)
+end
+'
+```
+
+Use the new files with the same LD blocks and a separate output directory.
 
 ```bash
 julia --project=. --threads 8 scripts/run_nonmpi.jl \
@@ -91,8 +109,8 @@ julia --project=. --threads 8 scripts/run_nonmpi.jl \
   --n_iter 500 \
   --burnin 200 \
   --seed 42 \
-  --annot_file annotation_df.txt \
-  --annot_dict anno_matrix_dict \
+  --annot_file fine_mapping.txt \
+  --annot_dict fine_mapping \
   --starting_value_dir XXX \
   --gscale_value_dir XXX \
   --st_path example/ST_res/ \
