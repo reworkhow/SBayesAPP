@@ -171,6 +171,13 @@ Argument notes:
 
 Both models use all annotation columns as prior features, always estimate pi, and start a fresh run.
 
+For binary annotations, both models store the design in memory as lists of
+SNPs per annotation and annotations per SNP. The intercept is implicit.
+Each Gibbs sweep updates one coefficient at a time in the original column
+order, including annotations with no active SNPs. If any annotation value
+is outside {0, 1}, the models retain the dense, weighted design. The input
+files, command-line options and output formats are unchanged.
+
 ### Two-Trait Annotated BayesR
 
 BayesR keeps one latent two-trait marker-effect covariance matrix and assigns

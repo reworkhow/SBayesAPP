@@ -75,9 +75,9 @@ struct NonMPIConfig
     gene_mapping_weight::Symbol
 end
 
-mutable struct MarkerProbitTreeState
+mutable struct MarkerProbitTreeState{D<:AbstractMatrix{Float64}}
     prior_model::Symbol
-    design_matrix::Matrix{Float64}
+    design_matrix::D
     coefficients::Matrix{Float64}
     mean_coefficients::Matrix{Float64}
     mean_coefficients2::Matrix{Float64}

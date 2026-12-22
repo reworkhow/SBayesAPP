@@ -74,7 +74,7 @@ function initialize_marker_probit_tree_state(
     prior_model::Symbol=:marker_probit_tree,
 )
     is_marker_probit_tree_model(prior_model) || error("Unsupported marker-probit-tree model: $prior_model")
-    matrix = Matrix{Float64}(design_matrix)
+    matrix = design_matrix isa BinaryAnnotationDesign ? design_matrix : Matrix{Float64}(design_matrix)
     nmarker, nfeature = size(matrix)
     is_bayesr = is_marker_probit_tree_bayesr(prior_model)
     nsteps = is_bayesr ? 7 : 3
@@ -120,7 +120,7 @@ function marker_probit_tree_step_indicators(deltaArray::AbstractVector)
     z2 = Int.(states .== 2)
     z3 = Int.(states .== 3)
     active_sets = (
-        collect(eachindex(states)),
+        Base.OneTo(length(states)),
         findall(!iszero, z1),
         findall(state -> state == 3 || state == 4, states),
     )
@@ -149,7 +149,7 @@ function marker_probit_tree_bayesr_step_indicators(deltaArray::AbstractVector)
         Int.(class2 .== 4),
     )
     active_sets = (
-        collect(eachindex(class1)),
+        Base.OneTo(length(class1)),
         findall(any_active),
         findall(singleton),
         findall(active1),
@@ -180,13 +180,25 @@ function sample_marker_probit_tree_liabilities!(
     return nothing
 end
 
+function annotation_sums(design::AbstractMatrix, feature, residual)
+    column = view(design, :, feature)
+    return dot(column, column), dot(column, residual)
+end
+
+function adjust_annotation_residual!(residual, design::AbstractMatrix, feature, change)
+    residual .+= view(design, :, feature) .* change
+    return nothing
+end
+
 function update_marker_probit_tree_coefficients!(
     coefficients::AbstractVector,
-    design_matrix::AbstractMatrix,
+    design_matrix::Union{AbstractMatrix,BinaryAnnotationColumns},
     latent_residual::AbstractVector,
     coef_prior_var::Real,
 )
-    nobs = size(design_matrix, 1)
+    nobs = length(latent_residual)
+    size(design_matrix) == (nobs, length(coefficients)) ||
+        throw(DimensionMismatch("Inconsistent annotation regression dimensions"))
     old_intercept = coefficients[1]
 
     rhs = sum(latent_residual) + nobs * old_intercept
@@ -195,16 +207,13 @@ function update_marker_probit_tree_coefficients!(
     coefficients[1] = randn() * sqrt(inv_lhs) + ahat
     latent_residual .+= old_intercept - coefficients[1]
 
-    if size(design_matrix, 2) > 1
-        for feature in 2:size(design_matrix, 2)
-            old_value = coefficients[feature]
-            x_feature = view(design_matrix, :, feature)
-            anno_diag = dot(x_feature, x_feature)
-            inv_lhs = 1.0 / (anno_diag + 1.0 / coef_prior_var)
-            ahat = inv_lhs * (dot(x_feature, latent_residual) + anno_diag * old_value)
-            coefficients[feature] = randn() * sqrt(inv_lhs) + ahat
-            latent_residual .+= x_feature .* (old_value - coefficients[feature])
-        end
+    for feature in 2:length(coefficients)
+        old_value = coefficients[feature]
+        anno_diag, cross = annotation_sums(design_matrix, feature, latent_residual)
+        inv_lhs = 1.0 / (anno_diag + 1.0 / coef_prior_var)
+        ahat = inv_lhs * (cross + anno_diag * old_value)
+        coefficients[feature] = randn() * sqrt(inv_lhs) + ahat
+        adjust_annotation_residual!(latent_residual, design_matrix, feature, old_value - coefficients[feature])
     end
     return nothing
 end
@@ -226,11 +235,14 @@ function sample_marker_probit_tree_step!(
     isempty(active) && return nothing
 
     coeffs = view(state.coefficients, :, step)
-    state.mu[:, step] .= state.design_matrix * coeffs
+    # Sparse predictors start at zero and are refreshed together after each sweep.
+    if !(state.design_matrix isa BinaryAnnotationDesign)
+        state.mu[:, step] .= state.design_matrix * coeffs
+    end
     state.lower_bound[:, step] .= -Inf
     state.upper_bound[:, step] .= Inf
 
-    active_design = state.design_matrix[active, :]
+    active_design = active_annotation_design(state.design_matrix, active)
     mu_active = view(state.mu, active, step)
     liability_active = view(state.liability, active, step)
     lower_active = view(state.lower_bound, active, step)
@@ -248,11 +260,13 @@ function sample_marker_probit_tree_step!(
     latent_residual = liability_active .- mu_active
     update_marker_probit_tree_coefficients!(coeffs, active_design, latent_residual, state.variance[step])
 
-    if size(active_design, 2) > 1
+    if length(coeffs) > 1
         sample_marker_probit_tree_step_variance!(state, step)
     end
 
-    state.mu[:, step] .= state.design_matrix * coeffs
+    if !(state.design_matrix isa BinaryAnnotationDesign)
+        state.mu[:, step] .= state.design_matrix * coeffs
+    end
     return nothing
 end
 
@@ -336,6 +350,9 @@ function update_marker_probit_tree_priors!(state::MarkerProbitTreeState, deltaAr
         marker_probit_tree_step_indicators(deltaArray)
     for step in eachindex(responses)
         sample_marker_probit_tree_step!(state, step, responses[step], active_sets[step])
+    end
+    if state.design_matrix isa BinaryAnnotationDesign
+        predict_annotations!(state.mu, state.design_matrix, state.coefficients, Val(length(responses)))
     end
     if is_bayesr
         rebuild_marker_probit_tree_bayesr_priors!(state)

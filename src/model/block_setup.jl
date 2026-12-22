@@ -116,6 +116,28 @@ function prepare_marker_probit_tree_block_state!(blocks)
         block.annotation_category_indices, block.annotation_category_values = build_annotation_category_entries(block.annotation_mask, Float64.(block.annotation_mask))
     end
     assign_annotation_effect_indices!(blocks, 1)
-    annotation_design = build_global_annotation_design(blocks; add_intercept=true)
-    return annotation_design
+
+    # Signed or continuous values need the full weighted design. Check every
+    # block before releasing any of the original annotation matrices.
+    if !all(block -> all(x -> iszero(x) || isone(x), block.anno_matrix), blocks)
+        return build_global_annotation_design(blocks; add_intercept=true)
+    end
+
+    nmarker = sum(length(block.snp_indices) for block in blocks)
+    nfeature = size(first(blocks).anno_matrix, 2)
+    mask = falses(nmarker, nfeature)
+    for block in blocks
+        size(block.anno_matrix) == (length(block.snp_indices), nfeature) ||
+            throw(DimensionMismatch("Inconsistent marker annotation block"))
+        mask[block.snp_indices, :] .= block.anno_matrix
+    end
+    design = BinaryAnnotationDesign(mask)
+    for block in blocks
+        # The marker sampler uses a single effect category. Its block state
+        # no longer needs the original dense annotation matrix.
+        if block.anno_matrix isa Union{Matrix,BitMatrix}
+            block.anno_matrix = similar(block.anno_matrix, 0, 0)
+        end
+    end
+    return design
 end
