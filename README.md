@@ -147,6 +147,7 @@ Package-level CLI defaults include:
 - `--seed 123`
 - `--n_con 0`
 - `--annotation_prior_model group_dirichlet`
+- `--shuffle_annotations true` for annotated BayesC and BayesR only
 - `--estimate_vare true`
 - `--estimate_vara true`
 - `--estimate_pi true`
@@ -171,12 +172,31 @@ Argument notes:
 
 Both models use all annotation columns as prior features, always estimate pi, and start a fresh run.
 
-For binary annotations, both models store the design in memory as lists of
-SNPs per annotation and annotations per SNP. The intercept is implicit.
-Each Gibbs sweep updates one coefficient at a time in the original column
-order, including annotations with no active SNPs. If any annotation value
-is outside {0, 1}, the models retain the dense, weighted design. The input
-files, command-line options and output formats are unchanged.
+### Annotation storage and Gibbs order
+
+Both fine-mapping models choose the in-memory representation of each annotation
+across all LD blocks. The input file and JLD2 formats are unchanged.
+
+| Values in a column | Storage |
+|---|---|
+| Only 0 and 1, including an all-zero column | SNP indices per annotation and annotation indices per SNP, with implicit unit weights |
+| Other numeric values with at most 25% nonzero entries | Compressed sparse columns with SNP indices and signed Float64 weights |
+| Other numeric values with more than 25% nonzero entries | Dense Float64 columns |
+
+Both models draw the intercept first. By default, each nonempty probit
+regression then samples the annotation coefficients once each in a fresh
+random order across all storage types. A column with no active entries
+receives a draw from its prior. The sampler updates the residual after
+each draw.
+
+To use the original column order after `SNP`, add `--shuffle_annotations false`
+to the command or pass `shuffle_annotations=false` to `NonMPIConfig`. This
+restores the sampling order used in v0.1.0. Shuffling uses the run's random
+number stream, so changing the option can change draws for the same seed.
+
+Output labels always follow the input order. Both models record the setting
+in `run_config.toml`. Rebuild the JLD2 dictionary if you change annotation
+values or reorder columns. The group-Dirichlet model does not use this option.
 
 ### Two-Trait Annotated BayesR
 

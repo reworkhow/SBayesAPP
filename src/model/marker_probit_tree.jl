@@ -1,5 +1,5 @@
 using Distributions: Chisq, Normal, cdf, truncated
-using Random: randn
+using Random: randn, shuffle!
 
 const MARKER_PROBIT_TREE_STEP_LABELS = (
     "step1_zero_vs_active",
@@ -16,7 +16,6 @@ const MARKER_PROBIT_TREE_BAYESR_STEP_LABELS = (
     "step7_trait2_large_vs_medium",
 )
 const MARKER_PROBIT_TREE_BAYESR_GAMMA = (0.0, 0.01, 0.1, 1.0)
-const MARKER_PROBIT_TREE_MODELS = (:marker_probit_tree, :marker_probit_tree_bayesr)
 
 marker_probit_tree_step_labels() = collect(MARKER_PROBIT_TREE_STEP_LABELS)
 marker_probit_tree_step_labels(state::MarkerProbitTreeState) =
@@ -24,7 +23,6 @@ marker_probit_tree_step_labels(state::MarkerProbitTreeState) =
     collect(MARKER_PROBIT_TREE_BAYESR_STEP_LABELS) :
     marker_probit_tree_step_labels()
 
-is_marker_probit_tree_model(model::Symbol) = model in MARKER_PROBIT_TREE_MODELS
 is_marker_probit_tree_bayesr(model::Symbol) = model == :marker_probit_tree_bayesr
 
 function marker_probit_tree_bayesr_state_index(state)
@@ -72,9 +70,10 @@ function initialize_marker_probit_tree_state(
     design_matrix::AbstractMatrix,
     start_pi::AbstractDict;
     prior_model::Symbol=:marker_probit_tree,
+    shuffle_annotations::Bool=is_marker_probit_tree_model(prior_model),
 )
     is_marker_probit_tree_model(prior_model) || error("Unsupported marker-probit-tree model: $prior_model")
-    matrix = design_matrix isa BinaryAnnotationDesign ? design_matrix : Matrix{Float64}(design_matrix)
+    matrix = design_matrix isa Union{PackedAnnotationDesign,Matrix{Float64}} ? design_matrix : Matrix{Float64}(design_matrix)
     nmarker, nfeature = size(matrix)
     is_bayesr = is_marker_probit_tree_bayesr(prior_model)
     nsteps = is_bayesr ? 7 : 3
@@ -96,6 +95,7 @@ function initialize_marker_probit_tree_state(
         repeat(reshape(start_row, 1, :), nmarker, 1),
         zeros(Float64, nstates),
         zeros(Float64, nstates),
+        shuffle_annotations ? collect(2:nfeature) : nothing,
     )
 end
 
@@ -192,9 +192,10 @@ end
 
 function update_marker_probit_tree_coefficients!(
     coefficients::AbstractVector,
-    design_matrix::Union{AbstractMatrix,BinaryAnnotationColumns},
+    design_matrix::Union{AbstractMatrix,BinaryAnnotationColumns,HybridAnnotationColumns},
     latent_residual::AbstractVector,
     coef_prior_var::Real,
+    annotation_order::Union{Nothing,Vector{Int}}=nothing,
 )
     nobs = length(latent_residual)
     size(design_matrix) == (nobs, length(coefficients)) ||
@@ -207,7 +208,10 @@ function update_marker_probit_tree_coefficients!(
     coefficients[1] = randn() * sqrt(inv_lhs) + ahat
     latent_residual .+= old_intercept - coefficients[1]
 
-    for feature in 2:length(coefficients)
+    # The intercept is always first. Shuffle only the original feature IDs,
+    # once per nonempty regression. Fixed sweeps consume no extra random draws.
+    features = isnothing(annotation_order) ? (2:length(coefficients)) : shuffle!(annotation_order)
+    for feature in features
         old_value = coefficients[feature]
         anno_diag, cross = annotation_sums(design_matrix, feature, latent_residual)
         inv_lhs = 1.0 / (anno_diag + 1.0 / coef_prior_var)
@@ -236,7 +240,7 @@ function sample_marker_probit_tree_step!(
 
     coeffs = view(state.coefficients, :, step)
     # Sparse predictors start at zero and are refreshed together after each sweep.
-    if !(state.design_matrix isa BinaryAnnotationDesign)
+    if !(state.design_matrix isa PackedAnnotationDesign)
         state.mu[:, step] .= state.design_matrix * coeffs
     end
     state.lower_bound[:, step] .= -Inf
@@ -258,13 +262,15 @@ function sample_marker_probit_tree_step!(
     )
 
     latent_residual = liability_active .- mu_active
-    update_marker_probit_tree_coefficients!(coeffs, active_design, latent_residual, state.variance[step])
+    update_marker_probit_tree_coefficients!(
+        coeffs, active_design, latent_residual, state.variance[step], state.annotation_order,
+    )
 
     if length(coeffs) > 1
         sample_marker_probit_tree_step_variance!(state, step)
     end
 
-    if !(state.design_matrix isa BinaryAnnotationDesign)
+    if !(state.design_matrix isa PackedAnnotationDesign)
         state.mu[:, step] .= state.design_matrix * coeffs
     end
     return nothing
@@ -351,7 +357,7 @@ function update_marker_probit_tree_priors!(state::MarkerProbitTreeState, deltaAr
     for step in eachindex(responses)
         sample_marker_probit_tree_step!(state, step, responses[step], active_sets[step])
     end
-    if state.design_matrix isa BinaryAnnotationDesign
+    if state.design_matrix isa PackedAnnotationDesign
         predict_annotations!(state.mu, state.design_matrix, state.coefficients, Val(length(responses)))
     end
     if is_bayesr

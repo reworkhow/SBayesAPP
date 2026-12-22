@@ -2,11 +2,9 @@ module ConfigTypes
 
 export MarkerProbitTreeState, NonMPIConfig
 
-const VALID_ANNOTATION_PRIOR_MODELS = (
-    :group_dirichlet,
-    :marker_probit_tree,
-    :marker_probit_tree_bayesr,
-)
+const MARKER_PROBIT_TREE_MODELS = (:marker_probit_tree, :marker_probit_tree_bayesr)
+const VALID_ANNOTATION_PRIOR_MODELS = (:group_dirichlet, MARKER_PROBIT_TREE_MODELS...)
+is_marker_probit_tree_model(model::Symbol) = model in MARKER_PROBIT_TREE_MODELS
 const VALID_GENE_MAPPING_WEIGHTS = (:full, :fractional)
 const VALID_GSCALE_STRUCTURES = (:correlated, :independent)
 
@@ -73,6 +71,13 @@ struct NonMPIConfig
     snp_gene_map::Union{Nothing,String}
     gene_category::Union{Nothing,String}
     gene_mapping_weight::Symbol
+    shuffle_annotations::Bool
+end
+
+# Preserve the full positional constructor available before shuffle_annotations.
+function NonMPIConfig(args::Vararg{Any,27})
+    model = args[Base.fieldindex(NonMPIConfig, :annotation_prior_model)]
+    return NonMPIConfig(args..., is_marker_probit_tree_model(model))
 end
 
 mutable struct MarkerProbitTreeState{D<:AbstractMatrix{Float64}}
@@ -89,6 +94,7 @@ mutable struct MarkerProbitTreeState{D<:AbstractMatrix{Float64}}
     snp_pi::Matrix{Float64}
     mean_snp_pi::Vector{Float64}
     mean_snp_pi2::Vector{Float64}
+    annotation_order::Union{Nothing,Vector{Int}}
 end
 
 function NonMPIConfig(
@@ -108,6 +114,7 @@ function NonMPIConfig(
     burnin::Union{Nothing, Int}=nothing,
     n_con::Int=0,
     annotation_prior_model::Symbol=:group_dirichlet,
+    shuffle_annotations::Bool=is_marker_probit_tree_model(annotation_prior_model),
     estimate_vare::Bool=true,
     estimate_vara::Bool=true,
     estimate_pi::Bool=true,
@@ -121,6 +128,9 @@ function NonMPIConfig(
     gene_mapping_weight=:full,
 )
     normalized_annotation_prior_model = normalize_annotation_prior_model(annotation_prior_model)
+    if shuffle_annotations && normalized_annotation_prior_model == :group_dirichlet
+        error("shuffle_annotations=true requires marker_probit_tree or marker_probit_tree_bayesr.")
+    end
     normalized_gene_mapping_weight = normalize_gene_mapping_weight(gene_mapping_weight)
     normalized_gscale_structure = normalize_gscale_structure(gscale_structure)
     normalized_snp_gene_map = isnothing(snp_gene_map) ? nothing : String(snp_gene_map)
@@ -172,6 +182,7 @@ function NonMPIConfig(
         normalized_snp_gene_map,
         normalized_gene_category,
         normalized_gene_mapping_weight,
+        shuffle_annotations,
     )
 end
 

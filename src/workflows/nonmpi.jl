@@ -370,6 +370,9 @@ function write_nonmpi_run_config(analysis_path::AbstractString, context)
         "output_mcmc_delta" => config.output_mcmc_delta,
         "julia_threads" => nthreads(),
     ]
+    if is_marker_probit_tree_model(config.annotation_prior_model)
+        push!(run_config, "shuffle_annotations" => settings.shuffle_annotations)
+    end
     if !isnothing(config.snp_gene_map)
         append!(
             run_config,
@@ -472,6 +475,7 @@ function run_nonmpi_sampler!(context)
             annotation_design,
             context.startPi;
             prior_model=annotation_prior_model,
+            shuffle_annotations=settings.shuffle_annotations,
         )
     end
     gene_covariance_state = if isnothing(gene_snp_ids)
@@ -568,6 +572,7 @@ function run_nonmpi_sampler!(context)
         println("nCat = $(annotation_metadata.nCat), nCon = $nCon")
     else
         println("effect categories = $nCategory, annotation design features = $(size(marker_probit_tree_state.design_matrix, 2))")
+        println("shuffle_annotations=$(settings.shuffle_annotations)")
     end
     time_start = now()
     println("Start time: ", time_start)

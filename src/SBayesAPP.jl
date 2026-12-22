@@ -2,7 +2,7 @@ module SBayesAPP
 
 include("config/types.jl")
 include("config/nonmpi_settings.jl")
-using .ConfigTypes: MarkerProbitTreeState, NonMPIConfig
+using .ConfigTypes: MarkerProbitTreeState, NonMPIConfig, MARKER_PROBIT_TREE_MODELS, is_marker_probit_tree_model
 
 include("io/inputs.jl")
 include("io/enrichment.jl")
@@ -11,6 +11,7 @@ include("model/mcmc_setup.jl")
 include("model/priors.jl")
 include("model/initial_state.jl")
 include("model/binary_annotations.jl")
+include("model/hybrid_annotations.jl")
 include("model/block_setup.jl")
 include("model/gene_covariance.jl")
 include("model/utilities.jl")
@@ -153,6 +154,12 @@ function parse_nonmpi_args(args::Vector{String})
         error("--gene-mapping-weight requires --snp-gene-map and --gene-category.")
     end
     defaults = _default_nonmpi_cli_settings()
+    annotation_prior_model = ConfigTypes.normalize_annotation_prior_model(
+        _lookup_named_arg(parsed, ["annotation_prior_model"]; default=defaults.annotation_prior_model),
+    )
+    shuffle_annotations = _parse_bool_arg(_lookup_named_arg(
+        parsed, ["shuffle_annotations"]; default=_bool_arg(is_marker_probit_tree_model(annotation_prior_model)),
+    ))
     nIter = _parse_int_arg(_lookup_named_arg(parsed, ["n_iter", "niter"]; required=true), "n_iter")
     seed = _parse_int_arg(string(_lookup_named_arg(parsed, ["seed"]; default=string(defaults.seed))), "seed")
     is_continue = _parse_bool_arg(_lookup_named_arg(parsed, ["is_continue"]; required=true))
@@ -175,7 +182,8 @@ function parse_nonmpi_args(args::Vector{String})
         is_continue,
         burnin=burnin,
         n_con=_parse_int_arg(string(_lookup_named_arg(parsed, ["n_con", "ncon"]; default=string(defaults.n_con))), "n_con"),
-        annotation_prior_model=ConfigTypes.normalize_annotation_prior_model(string(_lookup_named_arg(parsed, ["annotation_prior_model"]; default=string(defaults.annotation_prior_model)))),
+        annotation_prior_model=annotation_prior_model,
+        shuffle_annotations=shuffle_annotations,
         estimate_vare=_parse_bool_arg(string(_lookup_named_arg(parsed, ["estimate_vare"]; default=string(defaults.estimate_vare)))),
         estimate_vara=_parse_bool_arg(string(_lookup_named_arg(parsed, ["estimate_vara"]; default=string(defaults.estimate_vara)))),
         estimate_pi=_parse_bool_arg(string(_lookup_named_arg(parsed, ["estimate_pi"]; default=string(defaults.estimate_pi)))),
@@ -192,6 +200,9 @@ end
 
 function build_nonmpi_cmd(config::NonMPIConfig)
     cmd = `$(Base.julia_cmd()) --project=$(repo_root()) $(joinpath(repo_root(), "scripts", "run_nonmpi.jl")) --data_path $(config.data_path) --analysis_path $(config.analysis_path) --n_iter $(string(config.nIter)) --burnin $(string(config.burnin)) --seed $(string(config.seed)) --annot_file $(config.annot_file) --annot_dict $(config.annot_dict) --starting_value_dir $(config.starting_value_dir) --gscale_value_dir $(config.gscale_value_dir) --st_path $(config.st_path) --thin $(string(config.thin)) --n1 $(string(config.n1)) --n2 $(string(config.n2)) --n_con $(string(config.n_con)) --annotation_prior_model $(String(config.annotation_prior_model)) --is_continue $(_bool_arg(config.is_continue)) --estimate_vare $(_bool_arg(config.estimate_vare)) --estimate_vara $(_bool_arg(config.estimate_vara)) --estimate_pi $(_bool_arg(config.estimate_pi)) --estimate_gscale $(_bool_arg(config.estimate_Gscale)) --estgscale_iter $(string(config.estGscale_iter)) --gscale_structure $(String(config.gscale_structure)) --report_pleiotropic_qtl_effect_matrix $(_bool_arg(config.report_pleiotropic_qtl_effect_matrix)) --output_mcmc_delta $(_bool_arg(config.output_mcmc_delta))`
+    if is_marker_probit_tree_model(config.annotation_prior_model)
+        cmd = `$cmd --shuffle_annotations $(_bool_arg(config.shuffle_annotations))`
+    end
     if !isnothing(config.snp_gene_map)
         cmd = `$cmd --snp-gene-map $(config.snp_gene_map) --gene-category $(config.gene_category) --gene-mapping-weight $(String(config.gene_mapping_weight))`
     end

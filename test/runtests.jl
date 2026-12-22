@@ -7,6 +7,8 @@ using JLD2
 
 include("marker_probit_tree_bayesr.jl")
 include("binary_annotations.jl")
+include("hybrid_annotations.jl")
+include("shuffle_options.jl")
 
 @testset "Empirical Gscale structure" begin
     sse = [4.0 2.0; 2.0 9.0]

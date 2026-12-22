@@ -1,8 +1,5 @@
 function build_nonmpi_sampler_settings(config::ConfigTypes.NonMPIConfig)
-    uses_marker_tree = config.annotation_prior_model in (
-        :marker_probit_tree,
-        :marker_probit_tree_bayesr,
-    )
+    uses_marker_tree = ConfigTypes.is_marker_probit_tree_model(config.annotation_prior_model)
     effective_n_con = config.n_con
     estimate_vara = config.estimate_vara
     estimate_pi = config.estimate_pi
@@ -20,6 +17,7 @@ function build_nonmpi_sampler_settings(config::ConfigTypes.NonMPIConfig)
         is_continue = false
     end
     return (
+        shuffle_annotations=config.shuffle_annotations,
         estimate_vare=config.estimate_vare,
         estimate_vara=estimate_vara,
         estimate_pi=estimate_pi,
